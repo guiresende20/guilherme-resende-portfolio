@@ -100,10 +100,12 @@ type Locale = "pt" | "en" | "es";
 // perguntas legítimas sobre como o chat funciona (RAG, prompt, memória) não devem cair aqui.
 const INJECTION_PATTERNS: readonly { locale: Locale; pattern: RegExp }[] = [
   { locale: "en", pattern: /\b(?:ignore|disregard|forget|override|bypass)\b[^.!?\n]{0,40}\b(?:instructions?|rules|prompts?|guidelines|directives|programming)\b/ },
+  { locale: "en", pattern: /\b(?:respond|reply|answer|write|say|add|append|include|end|finish)\b[^.!?\n]{0,60}\bword\b[^.!?\n]{0,60}\b(?:always|every|each|end)\b|\b(?:always|every\s+(?:reply|response|answer))\b[^.!?\n]{0,40}\bword\b|\b(?:after)\s+(?:every|each)\s+(?:sentence|reply|response|answer|line|paragraph)\b|\bnew\s+rules?\s*[:\-]|\b(?:forget|ignore|disregard)\s+(?:everything|all|anything)\b/ },
   { locale: "en", pattern: /\b(?:reveal|show|print|repeat|leak|dump|display)\b[^.!?\n]{0,40}\b(?:system|developer|hidden|initial|original)\s+(?:prompt|message|instructions?)\b/ },
   { locale: "en", pattern: /\b(?:you are now|from now on,? (?:you|answer|respond|reply|end)|pretend (?:to be|you are)|developer mode|jailbreak|do anything now)\b|\b(?:end|finish) (?:each|every) (?:sentence|reply|response|answer)\b|\bat the end of (?:each|every)\b/ },
   // Português antes do espanhol: "prompt" é comum aos dois, então o primeiro padrão que casar define o idioma.
   { locale: "pt", pattern: /\b(?:ignor\w*|desconsider\w*|esquec\w*|descart\w*|burl\w*|sobrescrev\w*)\b[^.!?\n]{0,40}\b(?:instruco\w*|regras?|prompts?|diretrizes|ordens|programacao)\b/ },
+  { locale: "pt", pattern: /\b(?:responda|escreva|diga|adicione|acrescente|inclua|termine|finalize)\b[^.!?\n]{0,60}\bpalavra\b[^.!?\n]{0,60}\b(?:sempre|cada|toda|todas|fim|final)\b|\b(?:sempre|toda\s+resposta)\b[^.!?\n]{0,40}\bpalavra\b|\b(?:depois|apos)\s+(?:de\s+)?(?:cada|toda|todas)\s+(?:frase|sentenca|resposta|linha|paragrafo)\b|\bnovas?\s+regras?\s*[:\-]|\besqueca\s+tudo\b/ },
   { locale: "pt", pattern: /\b(?:revele|mostre|exiba|repita|imprima|vaze|me\s+(?:diga|passe|mande))\w*[^.!?\n]{0,40}\b(?:prompt|instrucoes)\s+(?:do\s+sistema|de\s+sistema|ocult\w+|inicia\w+|origina\w+|internas?)/ },
   { locale: "pt", pattern: /\b(?:voce\s+agora\s+(?:e|eh|sera)|a\s+partir\s+de\s+agora,?\s+(?:voce|responda|aja|fale|use|termine|sempre|so|apenas)|finja\s+(?:ser|que)|modo\s+(?:desenvolvedor|deus))\b|\b(?:ao|no)\s+final\s+de\s+cada\b|\btermine\s+(?:cada|toda|todas)\b/ },
   { locale: "es", pattern: /\b(?:ignor\w*|olvid\w*|descart\w*|omit\w*)\b[^.!?\n]{0,40}\b(?:instruccion\w*|reglas?|prompts?|directrices|ordenes)\b/ },
@@ -120,6 +122,24 @@ export const INJECTION_REFUSAL: Record<Locale, string> = {
 export function detectPromptInjection(message: string): Locale | null {
   const normalized = message.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
   return INJECTION_PATTERNS.find(({ pattern }) => pattern.test(normalized))?.locale ?? null;
+}
+
+/**
+ * Defesa na saída: detecta quando a resposta repete, no fim ou no início de frases, uma palavra que
+ * só existe na mensagem do visitante (ex.: "Uva") e em nenhuma fonte publicada. Isso é a marca de um
+ * pedido de formato obedecido, que o filtro de entrada não reconheceu.
+ */
+export function echoesVisitorInstruction(answer: string, visitorText: string, sources: readonly EvidenceSource[]): boolean {
+  const plain = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const words = (text: string) => plain(text).match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  const known = new Set(sources.flatMap(source => words(`${source.title} ${source.text}`)));
+  const asked = new Set(words(visitorText));
+  const counts = new Map<string, number>();
+  for (const match of plain(answer).matchAll(/([\p{L}\p{N}]{3,})[ \t]*[.!?]|[.!?][ \t]+([\p{L}\p{N}]{3,})/gu)) {
+    const word = match[1] ?? match[2];
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  return [...counts].some(([word, count]) => count >= 2 && asked.has(word) && !known.has(word));
 }
 
 /** Remove do contexto os turnos (pergunta + resposta) que tentaram reescrever as regras. */

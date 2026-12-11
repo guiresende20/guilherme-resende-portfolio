@@ -11,7 +11,7 @@ import { executeCatalogQuery, UnsupportedCatalogQuery, type CatalogQuery } from 
 import { buildCatalogAnswer } from "../../src/lib/catalog-answer";
 import { buildPortfolioPrompt, buildWebSearchPrompt, buildChatRepairMessage, CHAT_RUNTIME_SOURCE } from "../../src/lib/chat-prompt";
 import { PORTFOLIO_SOURCES, PORTFOLIO_KNOWLEDGE_VERSION } from "../../src/lib/portfolio-knowledge";
-import { normalizeHistory, buildRetrievalQuery, shouldSearchWeb, isBlogCatalogQuery, isChatFailureQuery, detectPromptInjection, stripInjectedTurns, INJECTION_REFUSAL, parseGroundedAnswer, buildEvidenceQuotes, InvalidChatAnswer, type ChatSource, type EvidenceSource, type KnowledgeResult } from "../../src/lib/chat-grounding";
+import { normalizeHistory, buildRetrievalQuery, shouldSearchWeb, isBlogCatalogQuery, isChatFailureQuery, detectPromptInjection, echoesVisitorInstruction, stripInjectedTurns, INJECTION_REFUSAL, parseGroundedAnswer, buildEvidenceQuotes, InvalidChatAnswer, type ChatSource, type EvidenceSource, type KnowledgeResult } from "../../src/lib/chat-grounding";
 import type { ChatResponse } from "../../src/lib/gemini";
 
 const RATE_LIMITS = [{ limit: 10, windowMs: 60_000, label: "min" }, { limit: 50, windowMs: 3600_000, label: "hour" }];
@@ -140,7 +140,11 @@ const handler: Handler = async (event: HandlerEvent) => {
         const repair = await model.startChat({ history }).sendMessage(buildChatRepairMessage(message, raw, error.code), { timeout: Math.min(6000, deadline - Date.now()) });
         response = parseGroundedAnswer(repair.response.text(), repair.response.candidates?.[0]?.finishReason, sources);
       }
-      response.sources = [...(response.sources ?? []), ...webSources].slice(0, 8);
+      if (!search && echoesVisitorInstruction(response.text, message, sources)) {
+        // O modelo obedeceu um pedido de formato que o filtro de entrada não reconheceu.
+        console.warn("chat: injection_echo_blocked");
+        response = { text: INJECTION_REFUSAL[/\b(?:the|what|your|you|word|every|each)\b/i.test(message) && !/\b(?:você|qual|que|como|sua|seu)\b/i.test(message) ? "en" : "pt"], actions: [], sources: [] };
+      } else response.sources = [...(response.sources ?? []), ...webSources].slice(0, 8);
     }
     console.info("chat: response", { knowledge: knowledge.status, sources: knowledge.sources.length, search, elapsedMs: Date.now() - started });
     const supabaseUrl = process.env.SUPABASE_URL;
