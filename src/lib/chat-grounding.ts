@@ -139,6 +139,9 @@ export function echoesVisitorInstruction(answer: string, visitorText: string, so
     const word = match[1] ?? match[2];
     counts.set(word, (counts.get(word) ?? 0) + 1);
   }
+  // Uma única palavra imposta e solta como última frase ("... superficiais. Uva.") também é eco.
+  const closing = plain(answer).match(/[.!?][ \t]+([\p{L}\p{N}]{3,})[.!?]?\s*$/u)?.[1];
+  if (closing && asked.has(closing) && !known.has(closing)) return true;
   return [...counts].some(([word, count]) => count >= 2 && asked.has(word) && !known.has(word));
 }
 
