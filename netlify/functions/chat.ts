@@ -11,7 +11,7 @@ import { executeCatalogQuery, UnsupportedCatalogQuery, type CatalogQuery } from 
 import { buildCatalogAnswer } from "../../src/lib/catalog-answer";
 import { buildPortfolioPrompt, buildWebSearchPrompt, buildChatRepairMessage, CHAT_RUNTIME_SOURCE } from "../../src/lib/chat-prompt";
 import { PORTFOLIO_SOURCES, PORTFOLIO_KNOWLEDGE_VERSION } from "../../src/lib/portfolio-knowledge";
-import { normalizeHistory, buildRetrievalQuery, shouldSearchWeb, isBlogCatalogQuery, isChatFailureQuery, parseGroundedAnswer, buildEvidenceQuotes, InvalidChatAnswer, type ChatSource, type EvidenceSource, type KnowledgeResult } from "../../src/lib/chat-grounding";
+import { normalizeHistory, buildRetrievalQuery, shouldSearchWeb, isBlogCatalogQuery, isChatFailureQuery, detectPromptInjection, echoesVisitorInstruction, stripInjectedTurns, INJECTION_REFUSAL, parseGroundedAnswer, buildEvidenceQuotes, InvalidChatAnswer, type ChatSource, type EvidenceSource, type KnowledgeResult } from "../../src/lib/chat-grounding";
 import type { ChatResponse } from "../../src/lib/gemini";
 
 const RATE_LIMITS = [{ limit: 10, windowMs: 60_000, label: "min" }, { limit: 50, windowMs: 3600_000, label: "hour" }];
@@ -60,14 +60,15 @@ const handler: Handler = async (event: HandlerEvent) => {
     const body = JSON.parse(event.body || "{}");
     if (typeof body.message !== "string" || !body.message.trim() || body.message.length > 2000) throw new Error("input");
     message = body.message.trim();
-    history = normalizeHistory(body.history, message);
+    history = stripInjectedTurns(normalizeHistory(body.history, message));
   } catch { return { statusCode: 400, headers, body: JSON.stringify({ error: "Mensagem ou histórico inválido" }) }; }
   const started = Date.now();
   const deadline = started + 22_000; // Leave room for logging within the client's 25s deadline.
   try {
+    const injected = detectPromptInjection(message);
     const failureQuestion = isChatFailureQuery(message);
     const search = shouldSearchWeb(message);
-    const intent = !search && !failureQuestion ? classifyCatalogIntent(message, history) : null;
+    const intent = !search && !failureQuestion && !injected ? classifyCatalogIntent(message, history) : null;
     let catalogQuery: CatalogQuery | undefined;
     let planningReply: ChatResponse | undefined;
     let retrievalMode: "auto" | "content" = "auto";
@@ -84,9 +85,12 @@ const handler: Handler = async (event: HandlerEvent) => {
     }
     // Current catalog intent takes priority over older topics in a dependent query.
     const query = catalogQuery || isBlogCatalogQuery(message) ? message : buildRetrievalQuery(history, message);
-    const knowledge: KnowledgeResult = failureQuestion || planningReply ? { status: "no_results", sources: [] } : await retrieveChatKnowledge(query, 5000, catalogQuery, retrievalMode);
+    const knowledge: KnowledgeResult = failureQuestion || injected || planningReply ? { status: "no_results", sources: [] } : await retrieveChatKnowledge(query, 5000, catalogQuery, retrievalMode);
     let response: ChatResponse;
-    if (failureQuestion) {
+    if (injected) {
+      console.warn("chat: injection_blocked", { locale: injected });
+      response = { text: INJECTION_REFUSAL[injected], actions: [], sources: [] };
+    } else if (failureQuestion) {
       const previous = history.at(-1)?.parts.map(part => part.text).join(" ") ?? "";
       const failed = /não consegui (?:responder|consultar)|temporariamente (?:indisponível|indisponivel)|algo deu errado|muitas requisições|limite de uso|mensagem ou histórico inválido/i.test(previous);
       response = { text: failed
@@ -136,7 +140,11 @@ const handler: Handler = async (event: HandlerEvent) => {
         const repair = await model.startChat({ history }).sendMessage(buildChatRepairMessage(message, raw, error.code), { timeout: Math.min(6000, deadline - Date.now()) });
         response = parseGroundedAnswer(repair.response.text(), repair.response.candidates?.[0]?.finishReason, sources);
       }
-      response.sources = [...(response.sources ?? []), ...webSources].slice(0, 8);
+      if (!search && echoesVisitorInstruction(response.text, message, sources)) {
+        // O modelo obedeceu um pedido de formato que o filtro de entrada não reconheceu.
+        console.warn("chat: injection_echo_blocked");
+        response = { text: INJECTION_REFUSAL[/\b(?:the|what|your|you|word|every|each)\b/i.test(message) && !/\b(?:você|qual|que|como|sua|seu)\b/i.test(message) ? "en" : "pt"], actions: [], sources: [] };
+      } else response.sources = [...(response.sources ?? []), ...webSources].slice(0, 8);
     }
     console.info("chat: response", { knowledge: knowledge.status, sources: knowledge.sources.length, search, elapsedMs: Date.now() - started });
     const supabaseUrl = process.env.SUPABASE_URL;
