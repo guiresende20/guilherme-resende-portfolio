@@ -605,6 +605,17 @@
           '<span class="intro-download-label">Gerar PDF</span>' +
         '</button>' +
       '</div>' +
+      // parear o controle remoto (= tecla R); só em tela de computador (CSS esconde no resto)
+      '<button type="button" class="intro-generate-pdf intro-pair-btn" data-pair ' +
+        'aria-label="Parear controle remoto (tecla R)">' +
+        '<span class="intro-download-icon">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+            '<rect x="7" y="2.5" width="10" height="19" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+            '<path d="M10.5 18.5h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
+          '</svg>' +
+        '</span>' +
+        '<span class="intro-download-label">Parear controle</span>' +
+      '</button>' +
       '</div>';
 
     el.innerHTML =
@@ -634,6 +645,14 @@
 
     var backupsBtn = el.querySelector("[data-backups]");
     if (backupsBtn) backupsBtn.addEventListener("click", openBackupsPanel);
+
+    var pairBtn = el.querySelector("[data-pair]");
+    if (pairBtn) {
+      pairBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleRemotePanel();
+      });
+    }
 
     return el;
   }

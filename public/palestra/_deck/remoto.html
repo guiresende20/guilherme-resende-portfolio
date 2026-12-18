@@ -97,7 +97,40 @@
   .gi .n { font-size: 12px; color: #7c5cff; font-weight: 700; }
   .gi .g { font-size: 15px; font-weight: 600; line-height: 1.2; margin-top: 4px; }
   @media (max-width: 900px) { .gi { width: 33.33%; } }
-  @media (max-width: 640px) { .gi { width: 50%; } .main { -webkit-flex-direction: column; flex-direction: column; } .col-cur { margin-right: 0; margin-bottom: 14px; } .col-side { display: none; } }
+
+  /* ---------- celular em pé: navegar primeiro ---------- */
+  #more, #menu { display: none; }
+  #menu { position: absolute; top: 56px; right: 10px; z-index: 15; min-width: 190px; padding: 6px; background: #1b1b27; border: 1px solid #2c2c3a; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+  #menu button { display: block; width: 100%; text-align: left; padding: 14px 16px; font-size: 17px; font-weight: 600; background: transparent; border-radius: 10px; }
+  #menu button:active { background: #2a2a3a; }
+  #menu button[disabled] { opacity: .35; }
+  @media (max-width: 640px) {
+    .gi { width: 50%; }
+    .bar { position: relative; padding: 8px 12px; }
+    .bar .ttl, .bar .wall, #clk-toggle, #clk-reset, #open-grid, #leave { display: none; }
+    #ctl > .bar .count { -webkit-flex: 1; flex: 1; text-align: left; min-width: 0; }
+    .clock { font-size: 26px; }
+    #more { display: block; padding: 10px 16px; font-size: 20px; line-height: 1; }
+    #menu:not([hidden]) { display: block; }
+    #grid .bar .ttl { display: block; }
+    .main { -webkit-flex-direction: column; flex-direction: column; padding: 10px; }
+    .col-cur { margin-right: 0; min-height: 0; -webkit-flex: 1; flex: 1; }
+    .col-side { display: none; }
+    .cur .t { font-size: 24px; }
+    .cur .s { font-size: 16px; }
+    .notes { margin-top: 10px; }
+    .notes-body { font-size: 19px; padding: 12px 14px; }
+    .nav { padding: 0 10px 10px; padding-bottom: 10px; padding-bottom: calc(10px + constant(safe-area-inset-bottom)); padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+    .nav button { height: 96px; font-size: 22px; white-space: nowrap; }
+    .nav button.next { margin-left: 10px; }
+    /* editar anotação: tela cheia (o teclado só empurra o campo; Salvar/Cancelar ficam no topo) */
+    .notes.editing { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0; padding: 10px; background: #0b0b10; }
+    .notes.editing .notes-head { padding-top: 4px; }
+    .notes.editing .notes-head .label { font-size: 14px; color: #f2f2f5; }
+    .notes.editing .chip { padding: 12px 18px; font-size: 17px; }
+    #notes-input { font-size: 20px; padding: 12px 14px; }
+  }
+  @media (max-height: 500px) { .nav button { height: 60px; } .card .im { display: none; } }
 </style>
 </head>
 <body>
@@ -121,13 +154,20 @@
     <button id="open-grid" class="chip" type="button">Slides</button>
     <button id="leave" class="chip" type="button">Sair</button>
     <span id="count" class="count">–</span>
+    <button id="more" class="chip" type="button" aria-label="Mais opções" aria-haspopup="true">&#8943;</button>
+    <div id="menu" hidden>
+      <button id="m-toggle" type="button">Iniciar</button>
+      <button id="m-reset" type="button">Zerar relógio</button>
+      <button id="m-grid" type="button">Slides</button>
+      <button id="m-leave" type="button">Sair</button>
+    </div>
   </div>
 
   <div class="main">
     <div class="col-cur">
       <p class="label">Slide atual</p>
       <div id="c-cur" class="card cur empty">Aguardando…</div>
-      <div class="notes">
+      <div id="notes-box" class="notes">
         <div class="notes-head">
           <p id="notes-label" class="label">Anotações</p>
           <button id="notes-edit" class="chip" type="button" disabled>Editar</button>
@@ -273,6 +313,7 @@
     $("c-next").className = $("c-next").className.replace(/\s*\blocked\b/g, "") + (lock ? " locked" : "");
     $("c-prev").className = $("c-prev").className.replace(/\s*\blocked\b/g, "") + (lock ? " locked" : "");
     $("open-grid").disabled = lock;
+    $("m-grid").disabled = lock;
     var items = $("grid-list").children;
     for (var i = 0; i < items.length; i++) items[i].className = "gi" + (i === cur ? " is-cur" : "");
   }
@@ -321,6 +362,8 @@
     $("notes-cancel").disabled = !!(ned && ned.pending);
     $("notes-label").textContent = ned ? "Editando: " + (ned.title || "slide") : "Anotações";
     $("notes").hidden = !!ned;
+    $("notes-box").className = "notes" + (ned ? " editing" : "");
+    fitEditor();
     $("notes-input").hidden = !ned;
     var m = $("notes-msg");
     if (!ned && (!m.textContent || /\bhint\b/.test(m.className))) {   // dica automática; não pisa em "Salvo"/erro
@@ -402,6 +445,30 @@
   });
   $("close-grid").addEventListener("click", function () { $("grid").hidden = true; });
 
+  /* ---------- menu ⋯ (celular): repassa para os botões da barra ---------- */
+  function closeMenu() { $("menu").hidden = true; }
+  $("more").addEventListener("click", function (e) { e.stopPropagation(); $("menu").hidden = !$("menu").hidden; });
+  document.addEventListener("click", closeMenu);
+  [["m-toggle", "clk-toggle"], ["m-reset", "clk-reset"], ["m-grid", "open-grid"], ["m-leave", "leave"]].forEach(function (pair) {
+    $(pair[0]).addEventListener("click", function () { closeMenu(); $(pair[1]).click(); });
+  });
+
+  // editor em tela cheia no celular: acompanha a área visível acima do teclado (iOS não redimensiona o layout)
+  function fitEditor() {
+    var box = $("notes-box"), vv = window.visualViewport;
+    if (ned && vv && window.innerWidth <= 640) {
+      box.style.height = vv.height + "px";
+      box.style.top = vv.offsetTop + "px";
+      box.style.bottom = "auto";
+    } else {
+      box.style.height = ""; box.style.top = ""; box.style.bottom = "";
+    }
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", fitEditor);
+    window.visualViewport.addEventListener("scroll", fitEditor);
+  }
+
   /* ---------- relógio da palestra ---------- */
   // elapsed = acumulado + (agora - início, se rodando). Persistido p/ sobreviver a recarga.
   var clk = { acc: 0, since: 0 };   // since > 0 => rodando
@@ -414,6 +481,7 @@
     $("clock").textContent = pad(Math.floor(sec / 3600)) + ":" + pad(Math.floor(sec / 60) % 60) + ":" + pad(sec % 60);
     $("clock").className = "clock" + (clk.since ? "" : " paused");
     $("clk-toggle").textContent = clk.since ? "Pausar" : (clk.acc ? "Retomar" : "Iniciar");
+    $("m-toggle").textContent = $("clk-toggle").textContent + " relógio";
     var d = new Date();
     $("wall").textContent = pad(d.getHours()) + ":" + pad(d.getMinutes());
   }
