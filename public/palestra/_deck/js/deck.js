@@ -702,9 +702,9 @@
     var vid = youtubeId(video);
     if (vid) {
       return '<iframe class="video-embed" ' +
-        'data-src="https://www.youtube.com/embed/' + esc(vid) + '?rel=0&playsinline=1" ' +
+        'data-src="https://www.youtube.com/embed/' + esc(vid) + '?rel=0&playsinline=1&enablejsapi=1" ' +
         'title="' + esc(title || "Vídeo") + '" ' +
-        'allow="accelerometer; clipboard-write; encrypted-media; gyroscope; ' +
+        'allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; ' +
         'picture-in-picture; web-share" allowfullscreen></iframe>';
     }
     return '<div class="video-empty">' +
@@ -737,6 +737,39 @@
         }
       }
     });
+  }
+
+  // toque vindo do controle remoto no slide atual: toca/pausa o vídeo dele.
+  // YouTube (iframe cross-origin): comandos via postMessage (enablejsapi=1); o
+  // estado vem das mensagens "infoDelivery" do player. MP4: play/pause direto.
+  var ytState = new WeakMap();   // iframe -> playerState (1 = tocando)
+  window.addEventListener("message", function (e) {
+    if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+    var d = e.data;
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch (_) { return; } }
+    if (!d || !d.info || typeof d.info.playerState !== "number") return;
+    els.forEach(function (el) {
+      var f = el.querySelector && el.querySelector("iframe.video-embed");
+      if (f && f.contentWindow === e.source) ytState.set(f, d.info.playerState);
+    });
+  });
+
+  function ytCommand(f, func) {
+    f.contentWindow.postMessage(JSON.stringify({ event: "command", func: func, args: [] }), "*");
+  }
+
+  function toggleCurrentMedia() {
+    var el = els[index];
+    var f = el && el.querySelector(".video-embed, .media-embed");
+    if (!f) return;
+    if (f.tagName === "VIDEO") {
+      if (f.paused) { var pr = f.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      else f.pause();
+    } else if (f.tagName === "IFRAME" && f.getAttribute("src") && f.contentWindow) {
+      // pede updates de estado (idempotente) e alterna conforme o último conhecido
+      f.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1 }), "*");
+      ytCommand(f, ytState.get(f) === 1 ? "pauseVideo" : "playVideo");
+    }
   }
 
   function buildVideoSlide(s, i) {
@@ -1266,6 +1299,7 @@
       if (payload.a === "next") next();
       else if (payload.a === "prev") prev();
       else if (payload.a === "go" && typeof payload.i === "number") go(payload.i);
+      else if (payload.a === "tap") toggleCurrentMedia();
     }
   }
 
