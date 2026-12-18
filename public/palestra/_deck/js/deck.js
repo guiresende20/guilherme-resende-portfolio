@@ -1191,10 +1191,134 @@
     }
     // frase-ia: começa a gerar a resposta + voz já na abertura (o botão só revela)
     prewarmFraseIa(slides[i]);
+    remoteSendState();
   }
 
   function next() { if (editing) return; go(index + 1); }
   function prev() { if (editing) return; go(index - 1); }
+
+  /* ---------- controle remoto (iPad/celular) ---------- */
+  // O deck abre um canal Realtime com um código de pareamento; a página
+  // /palestra/remoto (outro aparelho) entra nele, recebe a lista de slides e o
+  // slide atual, e manda comandos (próximo, anterior, ir para N).
+  var REMOTE_KEY = "deck-remote-code";
+  var remoteCh = null;
+  var remoteCode = "";
+  var remotePanel = null;
+  var remoteClients = 0;
+  var remoteCloseTimer = null;
+  var REMOTE_AUTOCLOSE_MS = 3000;   // após conectar, o painel (e o QR) some sozinho
+
+  function remotePairUrl() {
+    return location.origin + "/palestra/remoto?c=" + remoteCode;
+  }
+
+  // QR do link de pareamento (com o código embutido), branco com margem p/ a câmera ler
+  function remoteQrSvg() {
+    if (!window.qrcode) return "";
+    try {
+      var qr = window.qrcode(0, "M");
+      qr.addData(remotePairUrl());
+      qr.make();
+      return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    } catch (_) { return ""; }
+  }
+
+  function closeRemotePanel() {
+    clearTimeout(remoteCloseTimer);
+    remoteCloseTimer = null;
+    if (remotePanel) remotePanel.hidden = true;
+  }
+
+  function remoteSummary() {
+    function cut(v, n) { v = v == null ? "" : String(v); return v.length > n ? v.slice(0, n) : v; }
+    return slides.map(function (s) {
+      var img = s.image && !/^data:/i.test(s.image) ? s.image : "";
+      return {
+        t: cut(s.title || s.quote, 140),
+        s: cut(s.subtitle || s.byline, 200),
+        k: cut(s.kicker, 60),
+        im: cut(img, 300),
+        n: cut(s.notes, 4000)
+      };
+    });
+  }
+
+  function remoteSendState() {
+    if (remoteCh) remoteCh.send("state", { i: index, total: slides.length });
+  }
+
+  function remoteSendDeck() {
+    if (!remoteCh) return;
+    remoteCh.send("deck", { slides: remoteSummary(), i: index, title: document.title });
+  }
+
+  function remoteOnMessage(event, payload) {
+    if (event === "hello") {
+      remoteClients = Math.max(1, remoteClients);
+      remoteRenderPanel();
+      remoteSendDeck();
+      // pareou: mostra "conectado" e recolhe o painel (o QR não fica exposto à plateia)
+      if (remotePanel && !remotePanel.hidden && !remoteCloseTimer) {
+        remoteCloseTimer = setTimeout(closeRemotePanel, REMOTE_AUTOCLOSE_MS);
+      }
+    } else if (event === "cmd" && !editing && ready) {
+      if (payload.a === "next") next();
+      else if (payload.a === "prev") prev();
+      else if (payload.a === "go" && typeof payload.i === "number") go(payload.i);
+    }
+  }
+
+  function remoteRenderPanel() {
+    if (!remotePanel) return;
+    var codeEl = remotePanel.querySelector(".remote-code");
+    var stEl = remotePanel.querySelector(".remote-status");
+    if (codeEl) codeEl.textContent = remoteCode.slice(0, 3) + " " + remoteCode.slice(3);
+    if (stEl) {
+      stEl.textContent = remoteClients ? "Controle conectado" : (remoteCh && remoteCh.isOpen() ? "Aguardando o controle…" : "Conectando…");
+      stEl.classList.toggle("is-on", !!remoteClients);
+    }
+  }
+
+  function remoteStart() {
+    if (remoteCh || !window.RemoteChannel) return;
+    try { remoteCode = sessionStorage.getItem(REMOTE_KEY) || ""; } catch (_) {}
+    if (!remoteCode) {
+      remoteCode = window.RemoteChannel.newCode();
+      try { sessionStorage.setItem(REMOTE_KEY, remoteCode); } catch (_) {}
+    }
+    remoteCh = window.RemoteChannel.open(remoteCode, {
+      onMessage: remoteOnMessage,
+      onStatus: function (st) {
+        if (st === "open") remoteSendDeck();   // reconexão: reenvia o estado
+        remoteRenderPanel();
+      }
+    });
+  }
+
+  function toggleRemotePanel() {
+    if (!remotePanel) {
+      remotePanel = document.createElement("div");
+      remotePanel.className = "remote-panel";
+      remotePanel.hidden = true;
+      remotePanel.innerHTML =
+        '<button type="button" class="remote-close" aria-label="Fechar controle remoto" title="Fechar (Esc)">&times;</button>' +
+        '<p class="remote-title">Controle remoto</p>' +
+        '<div class="remote-qr" aria-hidden="true"></div>' +
+        '<p class="remote-code" aria-label="Código de pareamento"></p>' +
+        '<p class="remote-status"></p>' +
+        '<p class="remote-help">Aponte a câmera do iPad para o QR code, ou abra <b>' + location.host + '/palestra/remoto</b> e digite o código.</p>';
+      remotePanel.querySelector(".remote-close").addEventListener("click", closeRemotePanel);
+      deck.appendChild(remotePanel);
+    }
+    remoteStart();
+    if (!remotePanel.hidden) { closeRemotePanel(); return; }
+    clearTimeout(remoteCloseTimer);
+    remoteCloseTimer = null;
+    remotePanel.querySelector(".remote-qr").innerHTML = remoteQrSvg();
+    remotePanel.hidden = false;
+    remoteRenderPanel();
+  }
 
   /* ---------- visão geral / índice (grade de miniaturas) ---------- */
   // selo ▶ (slides de vídeo: layout video e media/MP4) — sem imagem externa
@@ -1538,6 +1662,7 @@
     }
     if (e.key === "Escape") {
       e.preventDefault();
+      if (remotePanel && !remotePanel.hidden) { closeRemotePanel(); return; }
       if (signalOpen()) { closeSignal(); } else { toggleOverview(); }
       return;
     }
@@ -1557,6 +1682,7 @@
       case "Home": e.preventDefault(); go(0); break;
       case "End": e.preventDefault(); go(slides.length - 1); break;
       case "f": case "F": toggleFull(); break;
+      case "r": case "R": toggleRemotePanel(); break;
       case "e": case "E":
         e.preventDefault();
         if (!fullAccess) requestEditMode(); else toggleEdit();
@@ -1627,7 +1753,7 @@
 
   /* ---------- modo edição (só @aeroli.to / fullAccess) ---------- */
   var editing = false;
-  var editBtn = null, editBar = null;
+  var editBtn = null, editBar = null, editNotes = null;
   var pendingImage = null;   // { dataBase64, contentType } da imagem nova (antes de salvar)
   var pendingImageRemove = false;   // "Remover imagem": volta ao placeholder ao salvar
   var pendingGallery = null;   // grid: lista de URLs de imagens sendo editada
@@ -1657,6 +1783,16 @@
     editBar.querySelector('[data-edit="save"]').addEventListener("click", saveEdit);
     editBar.querySelector('[data-edit="cancel"]').addEventListener("click", cancelEdit);
     deck.appendChild(editBar);
+
+    // anotações do apresentador: um campo único p/ qualquer layout (só aparecem no controle remoto)
+    editNotes = document.createElement("div");
+    editNotes.className = "edit-notes";
+    editNotes.hidden = true;
+    editNotes.innerHTML =
+      '<label class="edit-notes-label" for="edit-notes-input">Anotações do apresentador (só no controle remoto)</label>' +
+      '<textarea id="edit-notes-input" class="edit-notes-input" rows="4" maxlength="8000" ' +
+      'placeholder="O que falar neste slide…"></textarea>';
+    deck.appendChild(editNotes);
 
     // botão "+ Novo slide" no cabeçalho do índice, com seletor de layout
     var ovHead = overview && overview.querySelector(".overview-head");
@@ -1924,6 +2060,10 @@
     pendingMedia = null;
     deck.classList.add("is-editing");
     if (editBar) editBar.hidden = false;
+    if (editNotes) {
+      editNotes.hidden = false;
+      editNotes.querySelector("textarea").value = s.notes || "";
+    }
     var el = els[index];
     if (!el) return;
 
@@ -2383,6 +2523,10 @@
     var el = els[index];
     if (!s || !el) return;
     var patch = collectPatch(s, el);
+    if (editNotes) {
+      var notesVal = editNotes.querySelector("textarea").value.replace(/\r/g, "").trim();
+      if (notesVal !== (s.notes || "")) patch.notes = notesVal;
+    }
 
     // grid: galeria de imagens (persiste a lista de URLs, se mudou)
     if (s.layout === "grid" && pendingGallery) {
@@ -2426,6 +2570,7 @@
           if (patch.gallery != null) s.gallery = patch.gallery;
           if (patch.video != null) s.video = patch.video;
           if (patch.media != null) s.media = patch.media;
+          if (patch.notes != null) s.notes = patch.notes;
           exitEdit();
         })
         .catch(reportSaveError);
@@ -2451,6 +2596,7 @@
     pendingMedia = null;
     deck.classList.remove("is-editing");
     if (editBar) editBar.hidden = true;
+    if (editNotes) editNotes.hidden = true;
     rerenderCurrent();   // reconstrói o slide a partir do objeto (reaplica formatação)
     buildOverview();     // reflete nome/imagem editados na thumb do índice
   }
@@ -2557,6 +2703,7 @@
       if (typeof o.kicker === "string") s.kicker = o.kicker;
       if (typeof o.quote === "string") s.quote = o.quote;
       if (typeof o.byline === "string") s.byline = o.byline;
+      if (typeof o.notes === "string") s.notes = o.notes;
       if (Array.isArray(o.body)) s.body = o.body;
       if (typeof o.image === "string") s.image = o.image;
       if (Array.isArray(o.items)) s.items = o.items;

@@ -4,7 +4,9 @@
    por cliente. Funções puras retornando { status, body }. */
 import { createHash } from "node:crypto";
 
-const EDITABLE = ["title", "subtitle", "body", "image", "items", "gallery", "video", "media", "layout", "kicker", "quote", "byline"];
+const EDITABLE = ["title", "subtitle", "body", "image", "items", "gallery", "video", "media", "layout", "kicker", "quote", "byline", "notes"];
+// anotações do apresentador (aparecem só no controle remoto): texto puro, com teto de tamanho
+const MAX_NOTES = 8000;
 const ALLOWED_UPLOAD_TYPES = new Set([
   "image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm"
 ]);
@@ -92,6 +94,9 @@ export async function handleSaveContent(slug, body, store) {
   for (const field of EDITABLE) {
     if (!(field in patch)) continue;
     const val = patch[field];
+    if (field === "notes" && val !== null && (typeof val !== "string" || val.length > MAX_NOTES)) {
+      return { status: 400, body: { error: "notes inválido" } };
+    }
     if (val === null) delete cur[field];   // null = voltar ao base
     else cur[field] = val;
   }

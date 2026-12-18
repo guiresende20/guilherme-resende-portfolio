@@ -2376,3 +2376,44 @@ body.vote-page {
   background: rgba(108, 92, 231, 0.25); border: 1px solid rgba(108, 92, 231, 0.7); border-radius: 5px;
 }
 .backups-restore:hover { background: rgba(108, 92, 231, 0.4); }
+
+/* ---------- painel do controle remoto (tecla R) ---------- */
+.remote-panel {
+  position: fixed; right: 24px; bottom: 96px; z-index: 60;
+  width: 280px; padding: 18px 20px; text-align: center; border-radius: 16px;
+  background: rgba(12, 12, 18, 0.92); color: #f2f2f5;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.remote-panel[hidden] { display: none; }
+.remote-close {
+  position: absolute; top: 8px; right: 8px; width: 32px; height: 32px;
+  border: 0; border-radius: 50%; cursor: pointer; font-size: 22px; line-height: 1;
+  color: #f2f2f5; background: rgba(255, 255, 255, 0.1);
+}
+.remote-close:hover { background: rgba(255, 255, 255, 0.2); }
+.remote-qr { width: 200px; height: 200px; margin: 4px auto 12px; padding: 10px; background: #fff; border-radius: 10px; box-sizing: content-box; }
+.remote-qr svg { display: block; width: 100%; height: 100%; }
+.remote-title { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.6; }
+.remote-code { margin: 0 0 8px; font-size: 40px; font-weight: 800; letter-spacing: 0.12em; font-family: ui-monospace, Menlo, monospace; }
+.remote-status { margin: 0 0 10px; font-size: 14px; color: #ffb84d; }
+.remote-status.is-on { color: #3ddc84; }
+.remote-help { margin: 0; font-size: 13px; line-height: 1.4; opacity: 0.7; }
+
+/* anotações do apresentador (modo edição) */
+.edit-notes {
+  position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%);
+  z-index: 40; width: min(560px, 90vw);
+  padding: 12px 14px; border-radius: 14px;
+  background: rgba(17, 17, 22, 0.94); border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+.edit-notes[hidden] { display: none; }
+.edit-notes-label { display: block; margin-bottom: 6px; color: rgba(255, 255, 255, 0.6); font-size: 12px; }
+.edit-notes-input {
+  display: block; width: 100%; resize: vertical; box-sizing: border-box;
+  padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 14px; line-height: 1.4;
+  color: #fff; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.edit-notes-input:focus { outline: 2px solid var(--accent, #8b5cf6); outline-offset: 0; }
