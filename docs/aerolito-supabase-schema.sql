@@ -15,3 +15,8 @@ create table if not exists aerolito_responses (
 
 create index if not exists aerolito_responses_session_idx on aerolito_responses (session_id);
 create index if not exists aerolito_responses_indexed_idx on aerolito_responses (indexed);
+
+-- Acesso é exclusivamente server-side via service_role, que bypassa RLS.
+-- Sem RLS a tabela ficaria legível por qualquer um com a anon key (ip_hash e
+-- respostas em texto livre ficam expostos pela Data API).
+alter table aerolito_responses enable row level security;
