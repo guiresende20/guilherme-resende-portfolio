@@ -319,7 +319,14 @@
   var startCode = q || "";
   if (!startCode) { try { startCode = localStorage.getItem(LS_CODE) || ""; } catch (_) {} }
   startCode = RemoteChannel.normalizeCode(startCode);
-  if (startCode.length === 6) { start(startCode); }
+  if (startCode.length === 6) {
+    if (q) {
+      // veio do QR: guarda p/ reconectar após recarregar e tira o código da barra de endereço
+      try { localStorage.setItem(LS_CODE, startCode); } catch (_) {}
+      try { history.replaceState(null, "", location.pathname); } catch (_) {}
+    }
+    start(startCode);
+  }
 })();
 </script>
 </body>

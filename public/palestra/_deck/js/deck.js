@@ -1206,6 +1206,29 @@
   var remoteCode = "";
   var remotePanel = null;
   var remoteClients = 0;
+  var remoteCloseTimer = null;
+  var REMOTE_AUTOCLOSE_MS = 3000;   // após conectar, o painel (e o QR) some sozinho
+
+  function remotePairUrl() {
+    return location.origin + "/palestra/remoto?c=" + remoteCode;
+  }
+
+  // QR do link de pareamento (com o código embutido), branco com margem p/ a câmera ler
+  function remoteQrSvg() {
+    if (!window.qrcode) return "";
+    try {
+      var qr = window.qrcode(0, "M");
+      qr.addData(remotePairUrl());
+      qr.make();
+      return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    } catch (_) { return ""; }
+  }
+
+  function closeRemotePanel() {
+    clearTimeout(remoteCloseTimer);
+    remoteCloseTimer = null;
+    if (remotePanel) remotePanel.hidden = true;
+  }
 
   function remoteSummary() {
     function cut(v, n) { v = v == null ? "" : String(v); return v.length > n ? v.slice(0, n) : v; }
@@ -1235,6 +1258,10 @@
       remoteClients = Math.max(1, remoteClients);
       remoteRenderPanel();
       remoteSendDeck();
+      // pareou: mostra "conectado" e recolhe o painel (o QR não fica exposto à plateia)
+      if (remotePanel && !remotePanel.hidden && !remoteCloseTimer) {
+        remoteCloseTimer = setTimeout(closeRemotePanel, REMOTE_AUTOCLOSE_MS);
+      }
     } else if (event === "cmd" && !editing && ready) {
       if (payload.a === "next") next();
       else if (payload.a === "prev") prev();
@@ -1275,14 +1302,21 @@
       remotePanel.className = "remote-panel";
       remotePanel.hidden = true;
       remotePanel.innerHTML =
+        '<button type="button" class="remote-close" aria-label="Fechar controle remoto" title="Fechar (Esc)">&times;</button>' +
         '<p class="remote-title">Controle remoto</p>' +
+        '<div class="remote-qr" aria-hidden="true"></div>' +
         '<p class="remote-code" aria-label="Código de pareamento"></p>' +
         '<p class="remote-status"></p>' +
-        '<p class="remote-help">No outro aparelho, abra <b>' + location.host + '/palestra/remoto</b> e digite o código.</p>';
+        '<p class="remote-help">Aponte a câmera do iPad para o QR code, ou abra <b>' + location.host + '/palestra/remoto</b> e digite o código.</p>';
+      remotePanel.querySelector(".remote-close").addEventListener("click", closeRemotePanel);
       deck.appendChild(remotePanel);
     }
     remoteStart();
-    remotePanel.hidden = !remotePanel.hidden;
+    if (!remotePanel.hidden) { closeRemotePanel(); return; }
+    clearTimeout(remoteCloseTimer);
+    remoteCloseTimer = null;
+    remotePanel.querySelector(".remote-qr").innerHTML = remoteQrSvg();
+    remotePanel.hidden = false;
     remoteRenderPanel();
   }
 
@@ -1628,6 +1662,7 @@
     }
     if (e.key === "Escape") {
       e.preventDefault();
+      if (remotePanel && !remotePanel.hidden) { closeRemotePanel(); return; }
       if (signalOpen()) { closeSignal(); } else { toggleOverview(); }
       return;
     }
