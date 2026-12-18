@@ -1267,23 +1267,53 @@
     function cut(v, n) { v = v == null ? "" : String(v); return v.length > n ? v.slice(0, n) : v; }
     return slides.map(function (s) {
       var img = s.image && !/^data:/i.test(s.image) ? s.image : "";
+      var notes = s.notes == null ? "" : String(s.notes);
       return {
+        id: cut(s.id, 80),
         t: cut(s.title || s.quote, 140),
         s: cut(s.subtitle || s.byline, 200),
         k: cut(s.kicker, 60),
         im: cut(img, 300),
-        n: cut(s.notes, 4000)
+        n: cut(notes, 4000),
+        nx: notes.length > 4000 ? 1 : 0,   // anotação truncada: o iPad não deixa editar (senão cortaria o texto)
+        ed: s.id && s.type !== "intro" ? 1 : 0   // slide aceita anotação editável
       };
     });
   }
 
   function remoteSendState() {
-    if (remoteCh) remoteCh.send("state", { i: index, total: slides.length });
+    if (remoteCh) remoteCh.send("state", { i: index, total: slides.length, ce: !!storedEditKey() });
   }
 
   function remoteSendDeck() {
     if (!remoteCh) return;
-    remoteCh.send("deck", { slides: remoteSummary(), i: index, title: document.title });
+    remoteCh.send("deck", { slides: remoteSummary(), i: index, title: document.title, ce: !!storedEditKey() });
+  }
+
+  // anotação vinda do iPad: o deck (que tem a chave) grava e responde "ack".
+  // Motivos de recusa: edit (deck em modo edição), nokey, invalid, net.
+  function remoteReply(rid, ok, err) {
+    if (remoteCh) remoteCh.send("ack", { rid: rid, ok: !!ok, err: err || "" });
+  }
+  function remoteSaveNotes(p) {
+    var rid = p && p.rid;
+    if (editing) { remoteReply(rid, false, "edit"); return; }
+    if (!storedEditKey()) { remoteReply(rid, false, "nokey"); remoteSendState(); return; }
+    var text = typeof p.text === "string" ? p.text.replace(/\r/g, "").trim() : null;
+    var s = null;
+    for (var n = 0; n < slides.length; n++) if (slides[n].id && slides[n].id === p.id) { s = slides[n]; break; }
+    if (!s || s.type === "intro" || text === null || text.length > 8000) { remoteReply(rid, false, "invalid"); return; }
+    if (text === (s.notes || "")) { remoteReply(rid, true); return; }
+    postContent({ slideId: s.id, patch: { notes: text } })
+      .then(function () {
+        s.notes = text;
+        remoteReply(rid, true);
+        remoteSendDeck();
+      })
+      .catch(function (e) {
+        remoteReply(rid, false, e && e.message === "401" ? "nokey" : "net");
+        remoteSendState();
+      });
   }
 
   function remoteOnMessage(event, payload) {
@@ -1295,6 +1325,8 @@
       if (remotePanel && !remotePanel.hidden && !remoteCloseTimer) {
         remoteCloseTimer = setTimeout(closeRemotePanel, REMOTE_AUTOCLOSE_MS);
       }
+    } else if (event === "notes" && ready) {
+      remoteSaveNotes(payload);
     } else if (event === "cmd" && !editing && ready) {
       if (payload.a === "next") next();
       else if (payload.a === "prev") prev();
