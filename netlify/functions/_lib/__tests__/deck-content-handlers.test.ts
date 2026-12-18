@@ -53,6 +53,18 @@ describe("deck content handlers", () => {
     expect(globex.body.overrides).toEqual({});
   });
 
+  it("saveContent aceita notes (string) e rejeita tipo errado ou texto gigante", async () => {
+    const store = fakeStore();
+    await handleSeedBase("acme", { meta: {}, slides: [] }, store);
+    const ok = await handleSaveContent("acme", { slideId: "s1", patch: { notes: "falar do caso" } }, store);
+    expect(ok.status).toBe(200);
+    expect((await handleGetContent("acme", store)).body.overrides).toEqual({ s1: { notes: "falar do caso" } });
+    const bad = await handleSaveContent("acme", { slideId: "s1", patch: { notes: 42 } }, store);
+    expect(bad.status).toBe(400);
+    const big = await handleSaveContent("acme", { slideId: "s1", patch: { notes: "x".repeat(8001) } }, store);
+    expect(big.status).toBe(400);
+  });
+
   it("saveOrder valida array de strings", async () => {
     const store = fakeStore();
     await handleSeedBase("acme", { meta: {}, slides: [] }, store);

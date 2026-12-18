@@ -1718,7 +1718,7 @@
 
   /* ---------- modo edição (só @aeroli.to / fullAccess) ---------- */
   var editing = false;
-  var editBtn = null, editBar = null;
+  var editBtn = null, editBar = null, editNotes = null;
   var pendingImage = null;   // { dataBase64, contentType } da imagem nova (antes de salvar)
   var pendingImageRemove = false;   // "Remover imagem": volta ao placeholder ao salvar
   var pendingGallery = null;   // grid: lista de URLs de imagens sendo editada
@@ -1748,6 +1748,16 @@
     editBar.querySelector('[data-edit="save"]').addEventListener("click", saveEdit);
     editBar.querySelector('[data-edit="cancel"]').addEventListener("click", cancelEdit);
     deck.appendChild(editBar);
+
+    // anotações do apresentador: um campo único p/ qualquer layout (só aparecem no controle remoto)
+    editNotes = document.createElement("div");
+    editNotes.className = "edit-notes";
+    editNotes.hidden = true;
+    editNotes.innerHTML =
+      '<label class="edit-notes-label" for="edit-notes-input">Anotações do apresentador (só no controle remoto)</label>' +
+      '<textarea id="edit-notes-input" class="edit-notes-input" rows="4" maxlength="8000" ' +
+      'placeholder="O que falar neste slide…"></textarea>';
+    deck.appendChild(editNotes);
 
     // botão "+ Novo slide" no cabeçalho do índice, com seletor de layout
     var ovHead = overview && overview.querySelector(".overview-head");
@@ -2015,6 +2025,10 @@
     pendingMedia = null;
     deck.classList.add("is-editing");
     if (editBar) editBar.hidden = false;
+    if (editNotes) {
+      editNotes.hidden = false;
+      editNotes.querySelector("textarea").value = s.notes || "";
+    }
     var el = els[index];
     if (!el) return;
 
@@ -2474,6 +2488,10 @@
     var el = els[index];
     if (!s || !el) return;
     var patch = collectPatch(s, el);
+    if (editNotes) {
+      var notesVal = editNotes.querySelector("textarea").value.replace(/\r/g, "").trim();
+      if (notesVal !== (s.notes || "")) patch.notes = notesVal;
+    }
 
     // grid: galeria de imagens (persiste a lista de URLs, se mudou)
     if (s.layout === "grid" && pendingGallery) {
@@ -2517,6 +2535,7 @@
           if (patch.gallery != null) s.gallery = patch.gallery;
           if (patch.video != null) s.video = patch.video;
           if (patch.media != null) s.media = patch.media;
+          if (patch.notes != null) s.notes = patch.notes;
           exitEdit();
         })
         .catch(reportSaveError);
@@ -2542,6 +2561,7 @@
     pendingMedia = null;
     deck.classList.remove("is-editing");
     if (editBar) editBar.hidden = true;
+    if (editNotes) editNotes.hidden = true;
     rerenderCurrent();   // reconstrói o slide a partir do objeto (reaplica formatação)
     buildOverview();     // reflete nome/imagem editados na thumb do índice
   }
@@ -2648,6 +2668,7 @@
       if (typeof o.kicker === "string") s.kicker = o.kicker;
       if (typeof o.quote === "string") s.quote = o.quote;
       if (typeof o.byline === "string") s.byline = o.byline;
+      if (typeof o.notes === "string") s.notes = o.notes;
       if (Array.isArray(o.body)) s.body = o.body;
       if (typeof o.image === "string") s.image = o.image;
       if (Array.isArray(o.items)) s.items = o.items;
