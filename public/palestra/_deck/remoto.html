@@ -55,7 +55,7 @@
   .card .s { color: #a8a8b8; margin: 8px 0 0; line-height: 1.35; }
   .card .im { display: block; width: 100%; max-height: 38%; object-fit: cover; border-radius: 8px; margin-bottom: 10px; }
   .card.empty { color: #55556a; font-style: italic; }
-  .cur { -webkit-flex: 0 0 auto; flex: 0 0 auto; border-color: #7c5cff; }
+  .cur { cursor: pointer; -webkit-flex: 0 0 auto; flex: 0 0 auto; border-color: #7c5cff; }
   .cur .t { font-size: 30px; }
   .cur .s { font-size: 18px; }
   .side-card { -webkit-flex: 1; flex: 1; min-height: 0; margin-bottom: 14px; }
@@ -258,6 +258,8 @@
   }
   $("b-next").addEventListener("click", function () { if (cur < slides.length - 1) { cur += 1; render(); cmd("next"); } });
   $("b-prev").addEventListener("click", function () { if (cur > 0) { cur -= 1; render(); cmd("prev"); } });
+  // toque no slide atual = clique no slide (toca/pausa o vídeo)
+  $("c-cur").addEventListener("click", function () { cmd("tap"); });
   $("c-next").addEventListener("click", function () { goTo(cur + 1); });
   $("c-prev").addEventListener("click", function () { goTo(cur - 1); });
 
