@@ -1705,6 +1705,8 @@ body.vote-page {
 .intro-generate-pdf:hover .intro-download-label { color: var(--text-secondary); }
 .intro-generate-pdf .intro-download-icon { display: inline-flex; }
 .intro-generate-pdf svg { width: 20px; height: 20px; }
+/* "Parear controle": só no computador que projeta (não em celular/tablet/toque) */
+@media (max-width: 900px), (pointer: coarse) { .intro-pair-btn { display: none; } }
 /* painel surge à direita do botão (não embaixo, onde a grade o cobria) */
 .intro-pdf-menu {
   position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
