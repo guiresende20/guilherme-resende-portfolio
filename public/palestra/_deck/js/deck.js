@@ -1191,10 +1191,100 @@
     }
     // frase-ia: começa a gerar a resposta + voz já na abertura (o botão só revela)
     prewarmFraseIa(slides[i]);
+    remoteSendState();
   }
 
   function next() { if (editing) return; go(index + 1); }
   function prev() { if (editing) return; go(index - 1); }
+
+  /* ---------- controle remoto (iPad/celular) ---------- */
+  // O deck abre um canal Realtime com um código de pareamento; a página
+  // /palestra/remoto (outro aparelho) entra nele, recebe a lista de slides e o
+  // slide atual, e manda comandos (próximo, anterior, ir para N).
+  var REMOTE_KEY = "deck-remote-code";
+  var remoteCh = null;
+  var remoteCode = "";
+  var remotePanel = null;
+  var remoteClients = 0;
+
+  function remoteSummary() {
+    function cut(v, n) { v = v == null ? "" : String(v); return v.length > n ? v.slice(0, n) : v; }
+    return slides.map(function (s) {
+      var img = s.image && !/^data:/i.test(s.image) ? s.image : "";
+      return {
+        t: cut(s.title || s.quote, 140),
+        s: cut(s.subtitle || s.byline, 200),
+        k: cut(s.kicker, 60),
+        im: cut(img, 300),
+        n: cut(s.notes, 4000)
+      };
+    });
+  }
+
+  function remoteSendState() {
+    if (remoteCh) remoteCh.send("state", { i: index, total: slides.length });
+  }
+
+  function remoteSendDeck() {
+    if (!remoteCh) return;
+    remoteCh.send("deck", { slides: remoteSummary(), i: index, title: document.title });
+  }
+
+  function remoteOnMessage(event, payload) {
+    if (event === "hello") {
+      remoteClients = Math.max(1, remoteClients);
+      remoteRenderPanel();
+      remoteSendDeck();
+    } else if (event === "cmd" && !editing && ready) {
+      if (payload.a === "next") next();
+      else if (payload.a === "prev") prev();
+      else if (payload.a === "go" && typeof payload.i === "number") go(payload.i);
+    }
+  }
+
+  function remoteRenderPanel() {
+    if (!remotePanel) return;
+    var codeEl = remotePanel.querySelector(".remote-code");
+    var stEl = remotePanel.querySelector(".remote-status");
+    if (codeEl) codeEl.textContent = remoteCode.slice(0, 3) + " " + remoteCode.slice(3);
+    if (stEl) {
+      stEl.textContent = remoteClients ? "Controle conectado" : (remoteCh && remoteCh.isOpen() ? "Aguardando o controle…" : "Conectando…");
+      stEl.classList.toggle("is-on", !!remoteClients);
+    }
+  }
+
+  function remoteStart() {
+    if (remoteCh || !window.RemoteChannel) return;
+    try { remoteCode = sessionStorage.getItem(REMOTE_KEY) || ""; } catch (_) {}
+    if (!remoteCode) {
+      remoteCode = window.RemoteChannel.newCode();
+      try { sessionStorage.setItem(REMOTE_KEY, remoteCode); } catch (_) {}
+    }
+    remoteCh = window.RemoteChannel.open(remoteCode, {
+      onMessage: remoteOnMessage,
+      onStatus: function (st) {
+        if (st === "open") remoteSendDeck();   // reconexão: reenvia o estado
+        remoteRenderPanel();
+      }
+    });
+  }
+
+  function toggleRemotePanel() {
+    if (!remotePanel) {
+      remotePanel = document.createElement("div");
+      remotePanel.className = "remote-panel";
+      remotePanel.hidden = true;
+      remotePanel.innerHTML =
+        '<p class="remote-title">Controle remoto</p>' +
+        '<p class="remote-code" aria-label="Código de pareamento"></p>' +
+        '<p class="remote-status"></p>' +
+        '<p class="remote-help">No outro aparelho, abra <b>' + location.host + '/palestra/remoto</b> e digite o código.</p>';
+      deck.appendChild(remotePanel);
+    }
+    remoteStart();
+    remotePanel.hidden = !remotePanel.hidden;
+    remoteRenderPanel();
+  }
 
   /* ---------- visão geral / índice (grade de miniaturas) ---------- */
   // selo ▶ (slides de vídeo: layout video e media/MP4) — sem imagem externa
@@ -1557,6 +1647,7 @@
       case "Home": e.preventDefault(); go(0); break;
       case "End": e.preventDefault(); go(slides.length - 1); break;
       case "f": case "F": toggleFull(); break;
+      case "r": case "R": toggleRemotePanel(); break;
       case "e": case "E":
         e.preventDefault();
         if (!fullAccess) requestEditMode(); else toggleEdit();

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0b10">
+<title>Controle remoto</title>
+<!-- ES5 + CSS sem aspect-ratio/gap-flex/inset/clamp: roda no Safari 12 (iPad antigo) -->
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0b0b10; color: #f2f2f5;
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overflow: hidden; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; -webkit-appearance: none; }
+  [hidden] { display: none !important; }
+
+  /* ---------- pareamento ---------- */
+  #pair { height: 100%; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+    -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; padding: 24px; text-align: center; }
+  #pair h1 { font-size: 28px; margin: 0 0 8px; }
+  #pair p { color: #9a9aa8; margin: 0 0 28px; font-size: 17px; }
+  #code { font-size: 44px; letter-spacing: 10px; text-align: center; text-transform: uppercase; width: 330px; max-width: 90%;
+    padding: 14px 8px; background: #16161f; color: #fff; border: 2px solid #2c2c3a; border-radius: 14px; outline: none;
+    -webkit-user-select: text; user-select: text; font-family: Menlo, monospace; }
+  #code:focus { border-color: #7c5cff; }
+  #join { margin-top: 22px; padding: 16px 44px; font-size: 20px; font-weight: 700; background: #7c5cff; border-radius: 14px; }
+  #pair-err { color: #ff7a7a; height: 22px; margin: 14px 0 0; font-size: 15px; }
+
+  /* ---------- controle ---------- */
+  #ctl { height: 100%; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+  .bar { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 10px 16px; background: #12121a; border-bottom: 1px solid #23232f; }
+  .bar > * { margin-right: 14px; }
+  .bar > *:last-child { margin-right: 0; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #ff5d5d; -webkit-flex-shrink: 0; flex-shrink: 0; }
+  .dot.on { background: #3ddc84; }
+  .ttl { -webkit-flex: 1; flex: 1; min-width: 0; font-size: 15px; color: #9a9aa8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .clock { font-family: Menlo, monospace; font-size: 34px; font-weight: 700; letter-spacing: 1px; }
+  .clock.paused { color: #ffb84d; }
+  .wall { font-family: Menlo, monospace; font-size: 15px; color: #9a9aa8; }
+  .chip { padding: 9px 14px; background: #1f1f2c; border-radius: 10px; font-size: 15px; font-weight: 600; }
+  .chip.on { background: #7c5cff; }
+  .count { font-size: 18px; font-weight: 700; min-width: 70px; text-align: right; }
+
+  .main { -webkit-flex: 1; flex: 1; min-height: 0; display: -webkit-flex; display: flex; padding: 14px; }
+  .col-cur { -webkit-flex: 3; flex: 3; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; margin-right: 14px; }
+  .col-side { -webkit-flex: 1.4; flex: 1.4; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: #8a8a99; margin: 0 0 6px 2px; }
+  .card { position: relative; background: #16161f; border: 1px solid #262633; border-radius: 14px; overflow: hidden; padding: 16px 18px; }
+  .card .k { font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: #7c5cff; margin: 0 0 6px; min-height: 14px; }
+  .card .t { font-weight: 700; line-height: 1.2; margin: 0; word-wrap: break-word; }
+  .card .s { color: #a8a8b8; margin: 8px 0 0; line-height: 1.35; }
+  .card .im { display: block; width: 100%; max-height: 38%; object-fit: cover; border-radius: 8px; margin-bottom: 10px; }
+  .card.empty { color: #55556a; font-style: italic; }
+  .cur { -webkit-flex: 0 0 auto; flex: 0 0 auto; border-color: #7c5cff; }
+  .cur .t { font-size: 30px; }
+  .cur .s { font-size: 18px; }
+  .side-card { -webkit-flex: 1; flex: 1; min-height: 0; margin-bottom: 14px; }
+  .side-card:last-child { margin-bottom: 0; }
+  .side-card .t { font-size: 18px; }
+  .side-card .s { font-size: 14px; }
+  .side-card .im { display: none; }
+  .tap { cursor: pointer; }
+
+  .notes { -webkit-flex: 1; flex: 1; min-height: 0; margin-top: 14px; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+  .notes-body { -webkit-flex: 1; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #16161f; border: 1px solid #262633;
+    border-radius: 14px; padding: 14px 18px; font-size: 21px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; }
+  .notes-body.empty { color: #55556a; font-style: italic; font-size: 17px; }
+
+  .nav { display: -webkit-flex; display: flex; padding: 0 14px 14px; }
+  .nav button { -webkit-flex: 1; flex: 1; height: 84px; font-size: 26px; font-weight: 800; border-radius: 16px; background: #1f1f2c; }
+  .nav button.next { -webkit-flex: 2; flex: 2; background: #7c5cff; margin-left: 14px; }
+  .nav button:active { opacity: .7; }
+  .nav button[disabled] { opacity: .3; }
+
+  /* ---------- grade de slides ---------- */
+  #grid { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #0b0b10; z-index: 10; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+  #grid .bar .ttl { font-size: 18px; color: #f2f2f5; font-weight: 700; }
+  #grid-list { -webkit-flex: 1; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-content: flex-start; align-content: flex-start; }
+  .gi { width: 25%; padding: 5px; }
+  .gi > div { height: 112px; background: #16161f; border: 2px solid #262633; border-radius: 12px; padding: 10px 12px; overflow: hidden; }
+  .gi.is-cur > div { border-color: #7c5cff; background: #1c1830; }
+  .gi .n { font-size: 12px; color: #7c5cff; font-weight: 700; }
+  .gi .g { font-size: 15px; font-weight: 600; line-height: 1.2; margin-top: 4px; }
+  @media (max-width: 900px) { .gi { width: 33.33%; } }
+  @media (max-width: 640px) { .gi { width: 50%; } .main { -webkit-flex-direction: column; flex-direction: column; } .col-cur { margin-right: 0; margin-bottom: 14px; } .col-side { display: none; } }
+</style>
+</head>
+<body>
+
+<section id="pair">
+  <h1>Controle remoto</h1>
+  <p>Digite o código que aparece na tela da apresentação (tecla <b>R</b>).</p>
+  <input id="code" type="text" maxlength="7" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="ABC 123">
+  <button id="join" type="button">Conectar</button>
+  <p id="pair-err"></p>
+</section>
+
+<section id="ctl" hidden>
+  <div class="bar">
+    <span id="dot" class="dot"></span>
+    <span id="ttl" class="ttl">Aguardando a apresentação…</span>
+    <span id="wall" class="wall"></span>
+    <span id="clock" class="clock paused">00:00:00</span>
+    <button id="clk-toggle" class="chip" type="button">Iniciar</button>
+    <button id="clk-reset" class="chip" type="button">Zerar</button>
+    <button id="open-grid" class="chip" type="button">Slides</button>
+    <button id="leave" class="chip" type="button">Sair</button>
+    <span id="count" class="count">–</span>
+  </div>
+
+  <div class="main">
+    <div class="col-cur">
+      <p class="label">Slide atual</p>
+      <div id="c-cur" class="card cur empty">Aguardando…</div>
+      <div class="notes">
+        <p class="label">Anotações</p>
+        <div id="notes" class="notes-body empty">Sem anotações neste slide.</div>
+      </div>
+    </div>
+    <div class="col-side">
+      <p class="label">Próximo</p>
+      <div id="c-next" class="card side-card tap empty"></div>
+      <p class="label">Anterior</p>
+      <div id="c-prev" class="card side-card tap empty"></div>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button id="b-prev" type="button">&#9664; Voltar</button>
+    <button id="b-next" class="next" type="button">Avançar &#9654;</button>
+  </div>
+</section>
+
+<section id="grid" hidden>
+  <div class="bar">
+    <span class="ttl">Ir para o slide</span>
+    <button id="close-grid" class="chip" type="button">Fechar</button>
+  </div>
+  <div id="grid-list"></div>
+</section>
+
+<script src="/palestra/_deck/js/remote-channel.js"></script>
+<script>
+(function () {
+  "use strict";
+  var LS_CODE = "deck-remote-ctl-code";
+  var LS_CLOCK = "deck-remote-ctl-clock";
+
+  function $(id) { return document.getElementById(id); }
+  var ch = null;
+  var slides = [];
+  var cur = 0;
+  var connected = false;     // canal aberto
+  var deckSeen = false;      // o deck respondeu
+
+  /* ---------- pareamento ---------- */
+  var codeInput = $("code");
+  codeInput.addEventListener("input", function () {
+    var c = RemoteChannel.normalizeCode(codeInput.value).slice(0, 6);
+    codeInput.value = c.length > 3 ? c.slice(0, 3) + " " + c.slice(3) : c;
+  });
+  codeInput.addEventListener("keydown", function (e) { if (e.keyCode === 13) join(); });
+  $("join").addEventListener("click", join);
+
+  function join() {
+    var c = RemoteChannel.normalizeCode(codeInput.value);
+    if (c.length !== 6) { $("pair-err").textContent = "O código tem 6 caracteres."; return; }
+    $("pair-err").textContent = "";
+    try { localStorage.setItem(LS_CODE, c); } catch (_) {}
+    start(c);
+  }
+
+  function start(code) {
+    $("pair").hidden = true;
+    $("ctl").hidden = false;
+    if (ch) ch.close();
+    ch = RemoteChannel.open(code, {
+      onStatus: function (st) {
+        connected = st === "open";
+        if (connected) { ch.send("hello", {}); }
+        else { deckSeen = false; }
+        renderStatus();
+      },
+      onMessage: function (ev, p) {
+        if (ev === "deck") {
+          slides = p.slides || [];
+          cur = typeof p.i === "number" ? p.i : 0;
+          deckSeen = true;
+          if (p.title) $("ttl").textContent = p.title;
+          buildGrid();
+          render();
+        } else if (ev === "state") {
+          if (typeof p.i === "number") cur = p.i;
+          if (p.total && p.total !== slides.length) { ch.send("hello", {}); }
+          deckSeen = true;
+          render();
+        }
+      }
+    });
+    // se o deck ainda não respondeu, repete o hello até ele aparecer
+    setInterval(function () { if (connected && !deckSeen) ch.send("hello", {}); }, 3000);
+  }
+
+  function renderStatus() {
+    $("dot").className = "dot" + (connected && deckSeen ? " on" : "");
+    if (!connected) $("ttl").textContent = "Reconectando…";
+    else if (!deckSeen) $("ttl").textContent = "Aguardando a apresentação…";
+  }
+
+  /* ---------- cards ---------- */
+  function safeImg(u) { return /^(https?:)?\/\//i.test(u) || u.charAt(0) === "/" ? u : ""; }
+
+  function fillCard(el, s, withImage) {
+    el.innerHTML = "";
+    if (!s) { el.className = el.className.replace(/\bempty\b/, "") + " empty"; el.textContent = "—"; return; }
+    el.className = el.className.replace(/\s*\bempty\b/g, "");
+    if (withImage && s.im && safeImg(s.im)) {
+      var im = document.createElement("img");
+      im.className = "im"; im.alt = ""; im.src = s.im;
+      el.appendChild(im);
+    }
+    if (s.k) { var k = document.createElement("p"); k.className = "k"; k.textContent = s.k; el.appendChild(k); }
+    var t = document.createElement("p"); t.className = "t"; t.textContent = s.t || "(sem título)"; el.appendChild(t);
+    if (s.s) { var st = document.createElement("p"); st.className = "s"; st.textContent = s.s; el.appendChild(st); }
+  }
+
+  function render() {
+    renderStatus();
+    var total = slides.length;
+    $("count").textContent = total ? (cur + 1) + " / " + total : "–";
+    fillCard($("c-cur"), slides[cur], true);
+    fillCard($("c-next"), slides[cur + 1], false);
+    fillCard($("c-prev"), slides[cur - 1], false);
+    var n = slides[cur] && slides[cur].n;
+    var nb = $("notes");
+    nb.textContent = n || "Sem anotações neste slide.";
+    nb.className = "notes-body" + (n ? "" : " empty");
+    nb.scrollTop = 0;
+    $("b-prev").disabled = cur <= 0;
+    $("b-next").disabled = !total || cur >= total - 1;
+    var items = $("grid-list").children;
+    for (var i = 0; i < items.length; i++) items[i].className = "gi" + (i === cur ? " is-cur" : "");
+  }
+
+  /* ---------- comandos ---------- */
+  function cmd(a, i) {
+    if (!ch) return;
+    ch.send("cmd", { a: a, i: i });
+  }
+  function goTo(i) {
+    if (i < 0 || i >= slides.length) return;
+    cur = i; render();           // resposta imediata; o "state" do deck confirma
+    cmd("go", i);
+  }
+  $("b-next").addEventListener("click", function () { if (cur < slides.length - 1) { cur += 1; render(); cmd("next"); } });
+  $("b-prev").addEventListener("click", function () { if (cur > 0) { cur -= 1; render(); cmd("prev"); } });
+  $("c-next").addEventListener("click", function () { goTo(cur + 1); });
+  $("c-prev").addEventListener("click", function () { goTo(cur - 1); });
+
+  /* ---------- grade ---------- */
+  function buildGrid() {
+    var list = $("grid-list");
+    list.innerHTML = "";
+    slides.forEach(function (s, i) {
+      var w = document.createElement("div");
+      w.className = "gi";
+      var box = document.createElement("div");
+      var n = document.createElement("div"); n.className = "n"; n.textContent = String(i + 1);
+      var g = document.createElement("div"); g.className = "g"; g.textContent = s.t || s.k || "(sem título)";
+      box.appendChild(n); box.appendChild(g); w.appendChild(box);
+      w.addEventListener("click", function () { $("grid").hidden = true; goTo(i); });
+      list.appendChild(w);
+    });
+  }
+  $("open-grid").addEventListener("click", function () {
+    $("grid").hidden = false;
+    var items = $("grid-list").children;
+    if (items[cur]) items[cur].scrollIntoView();
+  });
+  $("leave").addEventListener("click", function () {
+    try { localStorage.removeItem(LS_CODE); } catch (_) {}
+    location.href = location.pathname;
+  });
+  $("close-grid").addEventListener("click", function () { $("grid").hidden = true; });
+
+  /* ---------- relógio da palestra ---------- */
+  // elapsed = acumulado + (agora - início, se rodando). Persistido p/ sobreviver a recarga.
+  var clk = { acc: 0, since: 0 };   // since > 0 => rodando
+  try { var savedClk = JSON.parse(localStorage.getItem(LS_CLOCK) || "null"); if (savedClk) clk = savedClk; } catch (_) {}
+  function saveClk() { try { localStorage.setItem(LS_CLOCK, JSON.stringify(clk)); } catch (_) {} }
+  function elapsed() { return clk.acc + (clk.since ? Date.now() - clk.since : 0); }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function tick() {
+    var sec = Math.floor(elapsed() / 1000);
+    $("clock").textContent = pad(Math.floor(sec / 3600)) + ":" + pad(Math.floor(sec / 60) % 60) + ":" + pad(sec % 60);
+    $("clock").className = "clock" + (clk.since ? "" : " paused");
+    $("clk-toggle").textContent = clk.since ? "Pausar" : (clk.acc ? "Retomar" : "Iniciar");
+    var d = new Date();
+    $("wall").textContent = pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  $("clk-toggle").addEventListener("click", function () {
+    if (clk.since) { clk.acc = elapsed(); clk.since = 0; } else { clk.since = Date.now(); }
+    saveClk(); tick();
+  });
+  $("clk-reset").addEventListener("click", function () {
+    if (!clk.acc && !clk.since) return;
+    if (!window.confirm("Zerar o relógio da palestra?")) return;
+    clk = { acc: 0, since: 0 }; saveClk(); tick();
+  });
+  setInterval(tick, 500);
+  tick();
+
+  /* ---------- início ---------- */
+  var q = (location.search.match(/[?&]c=([A-Za-z0-9]+)/) || [])[1];
+  var startCode = q || "";
+  if (!startCode) { try { startCode = localStorage.getItem(LS_CODE) || ""; } catch (_) {} }
+  startCode = RemoteChannel.normalizeCode(startCode);
+  if (startCode.length === 6) { start(startCode); }
+})();
+</script>
+</body>
+</html>

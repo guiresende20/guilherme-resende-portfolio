@@ -2376,3 +2376,19 @@ body.vote-page {
   background: rgba(108, 92, 231, 0.25); border: 1px solid rgba(108, 92, 231, 0.7); border-radius: 5px;
 }
 .backups-restore:hover { background: rgba(108, 92, 231, 0.4); }
+
+/* ---------- painel do controle remoto (tecla R) ---------- */
+.remote-panel {
+  position: fixed; right: 24px; bottom: 96px; z-index: 60;
+  width: 280px; padding: 18px 20px; border-radius: 16px;
+  background: rgba(12, 12, 18, 0.92); color: #f2f2f5;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.remote-panel[hidden] { display: none; }
+.remote-title { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.6; }
+.remote-code { margin: 0 0 8px; font-size: 40px; font-weight: 800; letter-spacing: 0.12em; font-family: ui-monospace, Menlo, monospace; }
+.remote-status { margin: 0 0 10px; font-size: 14px; color: #ffb84d; }
+.remote-status.is-on { color: #3ddc84; }
+.remote-help { margin: 0; font-size: 13px; line-height: 1.4; opacity: 0.7; }
