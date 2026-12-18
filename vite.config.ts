@@ -4,6 +4,12 @@ import path from "path";
 
 export default defineConfig({
   plugins: [react()],
+  server: {
+    watch: {
+      // netlify dev escreve em .netlify/ enquanto o Vite observa; no Windows isso gera EBUSY e derruba o Vite
+      ignored: ["**/.netlify/**"],
+    },
+  },
   build: {
     modulePreload: {
       resolveDependencies(_filename, deps) {
